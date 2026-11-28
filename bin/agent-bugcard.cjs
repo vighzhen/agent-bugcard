@@ -51,6 +51,13 @@ if (delimiter !== -1) {
   [file] = positionals;
 }
 if (stdin === Boolean(file)) fail(usage);
+if (call !== undefined && !nearby) {
+  fail({
+    en:'Use --call or --summary-only, not both.',
+    'zh-Hans':'--call 与 --summary-only 不能同时使用。',
+    'zh-Hant':'--call 與 --summary-only 不能同時使用。'
+  }[lang]);
+}
 
 function renderReceipt(bytes) {
   let raw;

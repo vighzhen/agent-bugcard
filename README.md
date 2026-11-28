@@ -40,6 +40,7 @@ cat examples/claude.synthetic.jsonl | node bin/agent-bugcard.cjs --stdin --exit-
 ```
 
 Provide each of `--call`, `--format` and `--lang` at most once. Repeats are errors, not overrides.
+You cannot combine `--call` with `--summary-only`; summary mode has no selected call.
 
 `--call N` selects the numbered error call shown in the card. `--hide-categories` and `--summary-only` also suppress numeric exit codes and their troubleshooting hints.
 
