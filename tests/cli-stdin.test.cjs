@@ -195,3 +195,20 @@ test('CLI reports failed receipt writes without exposing an internal stack', {
     fs.closeSync(fd);
   }
 });
+
+test('显式调用编号与仅统计选项冲突时，不静默输出收据', () => {
+  const input = fs.readFileSync(example);
+  for (const [args, bytes, lang, message] of [
+    [[example, '--call', '3', '--summary-only'], undefined, 'en', 'Use --call or --summary-only, not both.'],
+    [['--summary-only', '--call', '3', '--stdin'], input, 'zh-Hans', '--call 与 --summary-only 不能同时使用。'],
+    [['--summary-only', '--call', '3', '--', example], undefined, 'zh-Hant', '--call 與 --summary-only 不能同時使用。']
+  ]) {
+    const result = run(['--lang', lang, ...args], bytes);
+    assert.ifError(result.error);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr.trim(), message);
+  }
+  assert.equal(run([example, '--summary-only']).status, 0);
+  assert.equal(run([example, '--call', '3']).status, 0);
+});
