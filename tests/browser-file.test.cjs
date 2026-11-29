@@ -71,6 +71,22 @@ test('browser accepts UTF-8 BOM and still reports a separate malformed JSONL lin
   assert.match(page.node('legend').textContent, /1/);
   assert.ok(page.node('md').value);
 });
+test('browser enforces the file limit on the bytes actually returned before decoding', async () => {
+  const page = openBuiltPage();
+  const cap = 20 * 1024 * 1024;
+  const bytes = new Uint8Array(cap + 1).fill(32);
+  bytes.set(trace);
+  // Invalid UTF-8 would win if the oversized buffer were decoded.
+  bytes[cap] = 255;
+  await page.select({size: trace.length, async arrayBuffer() { return bytes.buffer; }});
+  assert.match(page.node('notice').textContent, /20 MiB/);
+  assert.equal(page.node('saveMd').disabled,true);
+  assert.equal(page.node('md').value,'');
+  await page.select({size: cap, async arrayBuffer() { return bytes.buffer.slice(0,cap); }});
+  assert.equal(page.node('notice').textContent,'');
+  assert.equal(page.node('saveMd').disabled,false);
+});
+
 test('a read failure is not reported as a UTF-8 failure', async () => {
   const page = openBuiltPage();
   await page.select({size: 2, async arrayBuffer() { throw new Error('unreadable'); }});
