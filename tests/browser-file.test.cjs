@@ -205,3 +205,27 @@ test('保存离线工具不会携带已打开的本地日志或收据', async ()
   assert.match(reopened.node('md').value, /127/);
   assert.equal(reopened.node('md').value.includes('103'),false);
 });
+
+for (const fails of [false,true]) {
+  test('复制未完成时设置改回原值，不显示旧操作反馈：' + (fails ? '失败' : '成功'), async () => {
+    const writes = [];
+    const page = openBuiltPage({writeText(text) {
+      return new Promise((resolve,reject) => writes.push({text,resolve,reject}));
+    }});
+    await page.select(new Blob([trace]));
+    const previous = page.node('copyText').onclick();
+    const nearby = page.node('nearby');
+    nearby.checked = !nearby.checked;
+    nearby.onchange();
+    nearby.checked = !nearby.checked;
+    nearby.onchange();
+    const freshPreview = page.node('md').value;
+    assert.notEqual(freshPreview,writes[0].text);
+    if (fails) writes[0].reject(new Error('old failure'));
+    else writes[0].resolve();
+    await previous;
+    assert.equal(page.node('feedback').textContent,'');
+    assert.equal(page.node('md').value,freshPreview);
+    assert.notEqual(page.node('exact').open,true);
+  });
+}

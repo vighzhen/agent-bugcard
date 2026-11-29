@@ -507,6 +507,7 @@ function writePreview() {
 }
 function render() {
   pngRevision++;
+  copyRevision++;
   const sharing = options();
   const ready = Boolean(report?.count);
   const ct = (key,values) => BugcardLanguages.text(sharing.lang,key,values);
@@ -674,12 +675,10 @@ async function downloadPng() {
 async function copy(kind) {
   if (!report?.count) return;
   const opts = options();
-  const request = revision;
   const latestCopy = ++copyRevision;
   const body = (kind === 'md' ? Bugcard.markdown : Bugcard.plainText)(report,opts);
-  // 即使报告与设置没变，也只显示最近一次复制操作的反馈。
-  const stillCurrent = () => latestCopy === copyRevision && request === revision
-    && JSON.stringify(opts) === JSON.stringify(options());
+  // 新预览或新复制都会使旧反馈失效，设置改回去也不恢复。
+  const stillCurrent = () => latestCopy === copyRevision;
   try {
     await navigator.clipboard.writeText(body);
     if (stillCurrent()) element('feedback').textContent = t(kind === 'md' ? 'copiedMd' : 'copiedText');
