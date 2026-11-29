@@ -212,3 +212,19 @@ test('显式调用编号与仅统计选项冲突时，不静默输出收据', ()
   assert.equal(run([example, '--summary-only']).status, 0);
   assert.equal(run([example, '--call', '3']).status, 0);
 });
+
+
+test('CLI explains why input produced no receipt without exposing raw lines', () => {
+  const malformed = '{"LOCAL_FIXTURE_DETAIL":\n';
+  const unmatched = JSON.stringify({type:'response_item',payload:{
+    type:'function_call_output', call_id:'LOCAL_FIXTURE_DETAIL', output:'LOCAL_FIXTURE_DETAIL'
+  }})+'\n';
+  for (const [input,reason] of [[malformed,/1 malformed lines skipped/],[unmatched,/1 unmatched result IDs/]]) {
+    const result = run(['--stdin'],input);
+    assert.equal(result.status,2,result.stderr);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,reason);
+    assert.doesNotMatch(result.stderr,/LOCAL_FIXTURE_DETAIL/);
+  }
+  assert.doesNotMatch(run(['--stdin'],'{}\n').stderr,/malformed|unmatched/);
+});

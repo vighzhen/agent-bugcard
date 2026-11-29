@@ -520,7 +520,9 @@ function render() {
   element('exitCodes').disabled = !hasExit || !sharing.categories || !sharing.nearby;
   element('focusOpt').hidden = !sharing.nearby || !(report?.errors > 1);
   element('feedback').textContent = '';
-  element('notice').textContent = noticeKey ? t(noticeKey) : '';
+  const noCardWarning = !ready && (report?.invalid || report?.unmatched)
+    ? Bugcard.notice(report,uiLanguage) : '';
+  element('notice').textContent = [noticeKey ? t(noticeKey) : '', noCardWarning].filter(Boolean).join(' ');
   element('exact').hidden = !ready;
   for (const id of ['claude','codex']) element(id).setAttribute('aria-pressed',String(source === id));
   element('source').textContent = ct(sharing.example ? 'example' : 'local');

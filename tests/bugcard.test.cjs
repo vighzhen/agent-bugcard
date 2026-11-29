@@ -54,7 +54,7 @@ test('both renderers respect export preferences and bound the window to five',()
 });
 test('fixtures exercise both dialects; CLI rejects unsupported input without echoing content',()=>{
   assert.equal(parse(fixture('claude')).count,5);assert.equal(parse(fixture('codex')).unpaired,1);
-  const p=cp.spawnSync(process.execPath,[path.join(__dirname,'../bin/agent-bugcard.cjs'),__filename],{encoding:'utf8'});assert.equal(p.status,2);assert.equal(p.stdout,'');assert.equal(p.stderr,'No supported tool calls found. No card generated.\n');
+  const p=cp.spawnSync(process.execPath,[path.join(__dirname,'../bin/agent-bugcard.cjs'),__filename],{encoding:'utf8'});assert.equal(p.status,2);assert.equal(p.stdout,'');assert.match(p.stderr,/^No supported tool calls found\. No card generated\.\n[1-9][0-9]* malformed lines skipped\n$/);
 });
 
 test('explicit session boundaries isolate reused IDs in combined exports',()=>{

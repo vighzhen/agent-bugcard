@@ -229,3 +229,22 @@ for (const fails of [false,true]) {
     assert.notEqual(page.node('exact').open,true);
   });
 }
+
+
+test('browser explains why input produced no receipt without exposing raw lines', async () => {
+  const malformed = '{"LOCAL_FIXTURE_DETAIL":\n';
+  const unmatched = JSON.stringify({type:'response_item',payload:{
+    type:'function_call_output', call_id:'LOCAL_FIXTURE_DETAIL', output:'LOCAL_FIXTURE_DETAIL'
+  }})+'\n';
+  const page = openBuiltPage();
+  for (const [input,reason] of [[malformed,/1 malformed lines skipped/],[unmatched,/1 unmatched result IDs/]]) {
+    await page.select(new Blob([input]));
+    const message = page.node('notice').textContent;
+    assert.equal(page.node('saveMd').disabled,true);
+    assert.equal(page.node('md').value,'');
+    assert.match(message,reason);
+    assert.doesNotMatch(message,/LOCAL_FIXTURE_DETAIL/);
+  }
+  await page.select(new Blob(['{}\n']));
+  assert.doesNotMatch(page.node('notice').textContent,/malformed|unmatched/);
+});

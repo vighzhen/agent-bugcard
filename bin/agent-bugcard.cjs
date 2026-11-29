@@ -66,9 +66,10 @@ function renderReceipt(bytes) {
     raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
   } catch { fail(ioError.encoding); }
   const receipt=core.parse(raw);
-  if (!receipt.count) fail(t('cliNone'));
+  const warning = receipt.invalid || receipt.unmatched ? core.notice(receipt,lang) : '';
+  if (!receipt.count) fail([t('cliNone'),warning].filter(Boolean).join('\n'));
   if (call && !receipt.calls.some(row=>row.n===call && row.state==='Error')) fail(t('cliCall'));
-  if (receipt.invalid || receipt.unmatched) console.error(core.notice(receipt,lang));
+  if (warning) console.error(warning);
   const render={md:core.markdown,svg:core.svg,text:core.plainText}[format ?? 'md'];
   process.stdout.write(render(receipt,{lang,nearby,categories,exitCodes,call})+'\n');
 }

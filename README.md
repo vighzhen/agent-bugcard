@@ -56,7 +56,7 @@ Unknown tool names collapse to **Other**. A distinctive call pattern can still r
 
 - **Error** means the trace reported a tool error. For Claude Code, Bugcard pairs tool calls with results by ID. For Bash errors it recognizes the supported leading exit-code header. For Codex it reads structured command-completion events, legacy shell result metadata and the supported unified-exec header. Exit codes and hints appear only when enabled. [Claude content-block types](https://github.com/anthropics/claude-agent-sdk-python/blob/main/src/claude_agent_sdk/types.py) · [Codex command item](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/items.rs)
 - **Returned** means the tool supplied a response. The operation or overall task may still have failed.
-- **Unpaired** means no matching completion was observed. Unsupported events and model-only mistakes may have no visible error. Malformed lines and unmatched results are counted when a card can be generated.
+- **Unpaired** means no matching completion was observed. Unsupported events and model-only mistakes may have no visible error. Malformed lines and unmatched results are reported as counts, even when no card can be generated.
 
 Did a real case need another field? Tell us which follow-up question the card left unanswered. For parser issues, please use an invented minimal fixture. [Open an issue](https://github.com/vighzhen/agent-bugcard/issues)
 
