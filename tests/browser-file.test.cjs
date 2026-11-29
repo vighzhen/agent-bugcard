@@ -264,3 +264,25 @@ test('browser explains why input produced no receipt without exposing raw lines'
   await page.select(new Blob(['{}\n']));
   assert.doesNotMatch(page.node('notice').textContent,/malformed|unmatched/);
 });
+
+
+test('exact preview follows the most recent successful copy after a manual fallback', async () => {
+  const writes = [];
+  const page = openBuiltPage({writeText(text) {
+    writes.push(text);
+    if (writes.length === 1) return Promise.reject(new Error('blocked'));
+    return Promise.resolve();
+  }});
+  await page.select(new Blob([trace]));
+  await page.node('copyText').onclick();
+  assert.equal(page.node('exact').open,true);
+  assert.equal(page.node('md').value,writes[0]);
+  await page.node('copy').onclick();
+  assert.notEqual(writes[1],writes[0]);
+  assert.equal(page.node('exact').open,true);
+  assert.equal(page.node('md').value,writes[1]);
+  assert.match(page.node('previewLabel').textContent,/Markdown/);
+  await page.node('copyText').onclick();
+  assert.equal(page.node('md').value,writes[2]);
+  assert.match(page.node('previewLabel').textContent,/chat text/);
+});
