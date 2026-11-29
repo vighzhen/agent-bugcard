@@ -166,6 +166,11 @@ element('file').onchange = async () => {
     return;
   }
   if (request !== revision) return;
+  if (bytes.byteLength > Bugcard.limit) {
+    noticeKey = 'large';
+    render();
+    return;
+  }
   let text;
   try {
     text = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
