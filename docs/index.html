@@ -688,7 +688,10 @@ async function copy(kind) {
   const stillCurrent = () => latestCopy === copyRevision;
   try {
     await navigator.clipboard.writeText(body);
-    if (stillCurrent()) element('feedback').textContent = t(kind === 'md' ? 'copiedMd' : 'copiedText');
+    if (!stillCurrent()) return;
+    previewKind = kind;
+    writePreview();
+    element('feedback').textContent = t(kind === 'md' ? 'copiedMd' : 'copiedText');
   } catch {
     if (!stillCurrent()) return;
     previewKind = kind;
