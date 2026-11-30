@@ -223,3 +223,31 @@ test('混合 Codex 终态证据时，明确失败不会被结构化零值抹掉'
     rsp('function_call_output',id,{output:modern(0)}),terminal(0)));
   assert.deepEqual(clean.calls,[{n:1,kind:'Shell',state:'Returned'}]);
 });
+
+test('malformed Codex wall times do not supply shell status evidence', () => {
+  const input = (wall, terminal, newline = '\n') => lines(
+    rsp('function_call','wall-test',{name:'exec_command'}),
+    rsp('function_call_output','wall-test',{output:[
+      'Chunk ID: fixture', 'Wall time: '+wall+' seconds', terminal, 'Output:', 'synthetic stdout'
+    ].join(newline)})
+  );
+  const exited = 'Process exited with code 73';
+  const running = 'Process running with session ID 777';
+  for (const malformed of ['.', '1..2', '1.2.3', '1.', '.2']) {
+    for (const terminal of [exited, running]) {
+      assert.deepEqual(parse(input(malformed, terminal)).calls, [{n:1,kind:'Shell',state:'Returned'}]);
+    }
+  }
+  for (const valid of ['0', '0.03125', '30.0']) {
+    assert.deepEqual(parse(input(valid, exited, '\r\n')).calls, [{n:1,kind:'Shell',state:'Error',exitCode:73}]);
+    assert.equal(parse(input(valid, running)).calls[0].state, 'Unpaired');
+  }
+  const cli = text => cp.spawnSync(process.execPath,[path.join(__dirname,'../bin/agent-bugcard.cjs'),'--stdin','--exit-codes'],{input:text,encoding:'utf8'});
+  const malformed = cli(input('1..2', exited));
+  const valid = cli(input('1.2', exited));
+  assert.equal(malformed.status,0);
+  assert.equal(valid.status,0);
+  assert.match(malformed.stdout,/0 reported errors/);
+  assert.doesNotMatch(malformed.stdout,/73|synthetic stdout/);
+  assert.match(valid.stdout,/exit 73/i);
+});

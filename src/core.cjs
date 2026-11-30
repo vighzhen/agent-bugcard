@@ -21,9 +21,9 @@ const Bugcard = (() => {
     const blocks = Array.isArray(output) ? output : [{type: 'text', text: output}];
     for (const block of blocks) {
       if (!['text', 'input_text', 'output_text'].includes(block?.type) || typeof block.text !== 'string') continue;
-      const match = /^Chunk ID: [^\r\n]{1,128}\r?\nWall time: [\d.]+ seconds\r?\nProcess exited with code (-?\d{1,10})(?=\r?\n|$)/.exec(block.text.slice(0, 512));
+      const match = /^Chunk ID: [^\r\n]{1,128}\r?\nWall time: \d+(?:\.\d+)? seconds\r?\nProcess exited with code (-?\d{1,10})(?=\r?\n|$)/.exec(block.text.slice(0, 512));
       if (match) return {code: Number(match[1])};
-      if (/^Chunk ID: [^\r\n]{1,128}\r?\nWall time: [\d.]+ seconds\r?\nProcess running with session ID \d{1,20}(?=\r?\n|$)/.test(block.text.slice(0, 512))) {
+      if (/^Chunk ID: [^\r\n]{1,128}\r?\nWall time: \d+(?:\.\d+)? seconds\r?\nProcess running with session ID \d{1,20}(?=\r?\n|$)/.test(block.text.slice(0, 512))) {
         return {pending: true};
       }
     }
