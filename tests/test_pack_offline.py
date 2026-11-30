@@ -5,6 +5,7 @@ import sys
 import unittest
 import warnings
 from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
@@ -13,11 +14,43 @@ PACK = ROOT / 'scripts/pack-offline.py'
 
 
 class OfflinePackageTest(unittest.TestCase):
-    def run_pack(self, *args):
+    def run_pack(self, *args, script=PACK):
         return subprocess.run(
-            [sys.executable, str(PACK), *map(str, args)],
+            [sys.executable, str(script), *map(str, args)],
             cwd=ROOT, capture_output=True, text=True, check=False,
         )
+
+    def test_lf_and_crlf_checkouts_generate_identical_archives(self):
+        with TemporaryDirectory() as directory:
+            base = Path(directory)
+            output = []
+            scripts = []
+            inputs = {
+                'docs/index.html': '<p>离线</p>\n<p>offline</p>\n'.encode(),
+                'LICENSE': b'Synthetic\nLicense\n',
+            }
+            for name, ending in (('lf', b'\n'), ('crlf', b'\r\n')):
+                root = base / name
+                (root / 'docs').mkdir(parents=True)
+                (root / 'scripts').mkdir()
+                script = root / 'scripts/pack-offline.py'
+                copyfile(PACK, script)
+                for path, content in inputs.items():
+                    (root / path).write_bytes(content.replace(b'\n', ending))
+                archive = root / 'test.zip'
+                result = self.run_pack(archive, script=script)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                output.append(archive)
+                scripts.append(script)
+                for path, content in inputs.items():
+                    self.assertEqual((root / path).read_bytes(), content.replace(b'\n', ending))
+
+            self.assertEqual(output[0].read_bytes(), output[1].read_bytes())
+            result = self.run_pack('--check', output[0], script=scripts[1])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with ZipFile(output[1]) as archive:
+                self.assertEqual(archive.read('agent-bugcard.html'), inputs['docs/index.html'])
+                self.assertEqual(archive.read('LICENSE'), inputs['LICENSE'])
 
     def test_verified_bundle_and_rejected_variants(self):
         with TemporaryDirectory() as directory:

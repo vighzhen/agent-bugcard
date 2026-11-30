@@ -19,11 +19,19 @@ Extract the files and open agent-bugcard.html in a desktop browser. Works offlin
 Choose your interface language at the top and your card language in Sharing options.
 Project: https://github.com/vighzhen/agent-bugcard
 """
+
+
+def read_checkout_text(path):
+    # Git on Windows may check out text with CRLF. Normalize only the two
+    # text inputs to the archive, without rewriting either source file.
+    return path.read_bytes().replace(b'\r\n', b'\n')
+
+
 def package_files():
     return {
-        'agent-bugcard.html': (root / 'docs/index.html').read_bytes(),
+        'agent-bugcard.html': read_checkout_text(root / 'docs/index.html'),
         'README.txt': readme.encode('utf-8-sig'),
-        'LICENSE': (root / 'LICENSE').read_bytes(),
+        'LICENSE': read_checkout_text(root / 'LICENSE'),
     }
 
 

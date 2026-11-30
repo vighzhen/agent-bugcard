@@ -29,3 +29,17 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+      - uses: actions/setup-python@v5
+        if: matrix.node == 22
+        with:
+          python-version: '3.11'
+      - name: Verify offline bundle on Windows
+        if: matrix.node == 22
+        run: |
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- docs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p 'test_pack_offline.py'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/pack-offline.py --check docs/agent-bugcard-offline.zip
