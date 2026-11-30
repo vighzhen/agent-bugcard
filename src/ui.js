@@ -74,7 +74,6 @@ function render() {
   element('stats').textContent = '';
   element('tip').textContent = '';
   element('legend').textContent = '';
-  previewKind = 'md';
   writePreview();
   if (!ready) { element('headline').textContent = ct('noCard'); return; }
   const view = Bugcard.details(report,sharing);
@@ -117,6 +116,7 @@ function exampleExcerpt(id) {
   return t('command') + ' · ' + command + '\n' + t('result') + '\n' + output;
 }
 function loadTrace(text,kind) {
+  previewKind = 'md';
   report = Bugcard.parse(text);
   source = kind;
   element('exitCodes').checked = kind !== 'file';
