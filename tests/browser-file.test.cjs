@@ -286,3 +286,24 @@ test('exact preview follows the most recent successful copy after a manual fallb
   assert.equal(page.node('md').value,writes[2]);
   assert.match(page.node('previewLabel').textContent,/chat text/);
 });
+
+
+test('plain-text fallback stays selected while editing the same card', async () => {
+  const page = openBuiltPage({writeText() { return Promise.reject(new Error('blocked')); }});
+  await page.select(new Blob([trace]));
+  await page.node('copyText').onclick();
+  assert.equal(page.node('exact').open, true);
+  assert.match(page.node('md').value, /^Agent Bugcard/);
+  assert.match(page.node('md').value, /Shell/);
+  const label = page.node('previewLabel').textContent;
+  page.node('categories').checked = false;
+  page.node('categories').onchange();
+  assert.equal(page.node('previewLabel').textContent, label);
+  assert.match(page.node('md').value, /^Agent Bugcard/);
+  assert.doesNotMatch(page.node('md').value, /Shell/);
+  await page.node('copy').onclick();
+  assert.match(page.node('md').value, /^\*\*Agent Bugcard/);
+  await page.node('copyText').onclick();
+  page.node('codex').onclick();
+  assert.match(page.node('md').value, /^\*\*Agent Bugcard/);
+});
