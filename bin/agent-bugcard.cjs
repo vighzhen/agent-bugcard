@@ -23,11 +23,12 @@ const ioError = {
 process.stdout.on('error',()=>fail(ioError.write));
 const NOT_REGULAR = Symbol('not a regular file');
 const usage = t('cliUsage') + ': node bin/agent-bugcard.cjs [--lang en|zh-Hans|zh-Hant] [--format md|svg|text] [--summary-only] [--hide-categories] [--exit-codes] [--call NUMBER] ([--] FILE | --stdin)';
-if (args.includes('--help') || args.includes('-h')) { process.stdout.write(usage+'\n'); return; }
 
-let file, format, nearby=true, categories=true, exitCodes=false, call, stdin=false;
+let file, format, nearby=true, categories=true, exitCodes=false, call, stdin=false, help=false;
 for (let i=0; i<args.length; i++) {
   switch (args[i]) {
+    case '--help':
+    case '-h': help=true; break;
     case '--lang': if (i !== localeIndex) fail(usage); i++; break;
     case '--format': if (format !== undefined) fail(usage); format=args[++i]; if (!['md','svg','text'].includes(format)) fail(usage); break;
     case '--stdin': if (stdin) fail(usage); stdin=true; break;
@@ -50,7 +51,7 @@ if (delimiter !== -1) {
   if (file || positionals.length !== 1) fail(usage);
   [file] = positionals;
 }
-if (stdin === Boolean(file)) fail(usage);
+if (stdin && file) fail(usage);
 if (call !== undefined && !nearby) {
   fail({
     en:'Use --call or --summary-only, not both.',
@@ -58,6 +59,9 @@ if (call !== undefined && !nearby) {
     'zh-Hant':'--call 與 --summary-only 不能同時使用。'
   }[lang]);
 }
+
+if (help) { process.stdout.write(usage+'\n'); return; }
+if (!stdin && !file) fail(usage);
 
 function renderReceipt(bytes) {
   let raw;

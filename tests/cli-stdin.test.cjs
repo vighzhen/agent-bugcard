@@ -228,3 +228,18 @@ test('CLI explains why input produced no receipt without exposing raw lines', ()
   }
   assert.doesNotMatch(run(['--stdin'],'{}\n').stderr,/malformed|unmatched/);
 });
+
+test('CLI help cannot hide invalid values or flags', () => {
+  for (const args of [['--format','--help'], ['--call','-h'], ['--unknown','--help']]) {
+    const result = run(args);
+    assert.equal(result.status,2,args.join(' '));
+    assert.equal(result.stdout,'');
+    assert.ok(result.stderr);
+  }
+  for (const args of [['--help'], ['--lang','zh-Hans','-h']]) {
+    const result = run(args);
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/--format/);
+    assert.equal(result.stderr,'');
+  }
+});
