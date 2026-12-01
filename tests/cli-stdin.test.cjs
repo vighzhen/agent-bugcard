@@ -307,3 +307,27 @@ test('CLI reports non-object JSONL records without exposing their content', () =
   assert.match(only.stderr, /5 malformed lines skipped/);
   assert.doesNotMatch(only.stderr, /private-fixture/);
 });
+
+test('CLI keeps coverage diagnostics when the selected failure cannot be found', () => {
+  const sample = fs.readFileSync(example, 'utf8');
+  const orphan = JSON.stringify({type:'response_item',payload:{
+    type:'function_call_output',call_id:'synthetic-private-orphan',output:'synthetic-private-body'
+  }});
+  const incomplete = sample + '\nnot-json-synthetic-private\n' + orphan + '\n';
+  const opts = ['--stdin','--call','999'];
+  const complete = run(opts, sample);
+  const partial = run(opts, incomplete);
+  for (const result of [complete,partial]) {
+    assert.ifError(result.error);
+    assert.equal(result.status,2);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,/That call has no reported error/);
+    assert.doesNotMatch(result.stderr,/synthetic-private/);
+  }
+  assert.doesNotMatch(complete.stderr,/malformed|unmatched/);
+  assert.match(partial.stderr,/1 malformed lines skipped; 1 unmatched result IDs/);
+  const selected = run(['--stdin','--call','3'],incomplete);
+  assert.equal(selected.status,0,selected.stderr);
+  assert.match(selected.stdout,/1 malformed lines skipped; 1 unmatched result IDs/);
+  assert.doesNotMatch(selected.stdout + selected.stderr,/synthetic-private/);
+});
