@@ -68,7 +68,7 @@ const BugcardLanguages = (() => {
     hint127:['On a POSIX shell, check the command name and PATH.','若使用 POSIX shell，先确认能否在 PATH 中找到这条命令。','若使用 POSIX shell，先確認能否在 PATH 中找到這個指令。'],
     legend:['Returned means a response was recorded.','“已返回”表示工具给出了响应，执行结果仍需确认。','「已傳回」表示工具已回應，執行結果仍需確認。'],
     partial:['Partial input','部分输入未能解析','部分輸入未能解析'],
-    invalid:['{n} malformed lines skipped','已跳过 {n} 行无效 JSON','已略過 {n} 行無效 JSON'],
+    invalid:['{n} malformed lines skipped','已跳过 {n} 行格式错误的记录','已略過 {n} 行格式錯誤的記錄'],
     unmatched:['{n} unmatched result IDs','有 {n} 个结果找不到对应调用','有 {n} 個結果找不到對應呼叫'],
     next:['Next check','下一步排查','下一步檢查'],
     generated:['Generated locally with','本机生成工具','本機產生工具'],
