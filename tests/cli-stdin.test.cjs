@@ -243,3 +243,23 @@ test('CLI help cannot hide invalid values or flags', () => {
     assert.equal(result.stderr,'');
   }
 });
+
+test('CLI rejects empty file operands instead of silently switching input', () => {
+  const input = fs.readFileSync(example);
+  for (const [args, bytes] of [
+    [['', example], undefined],
+    [['', '--stdin'], input],
+    [['--stdin', ''], input],
+    [['--stdin', '--', ''], input],
+    [['--', ''], undefined],
+    [['', '--help'], undefined]
+  ]) {
+    const result = run(args, bytes);
+    assert.ifError(result.error);
+    assert.equal(result.status,2,JSON.stringify(args));
+    assert.equal(result.stdout,'',JSON.stringify(args));
+    assert.match(result.stderr,/--stdin/);
+  }
+  assert.equal(run(['--',example]).status,0);
+  assert.equal(run(['--stdin'],input).status,0);
+});

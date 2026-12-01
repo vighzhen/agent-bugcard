@@ -43,12 +43,12 @@ for (let i=0; i<args.length; i++) {
       break;
     }
     default:
-      if (file || args[i].startsWith('-')) fail(usage);
+      if (file || !args[i] || args[i].startsWith('-')) fail(usage);
       file=args[i];
   }
 }
 if (delimiter !== -1) {
-  if (file || positionals.length !== 1) fail(usage);
+  if (file || positionals.length !== 1 || !positionals[0]) fail(usage);
   [file] = positionals;
 }
 if (stdin && file) fail(usage);
