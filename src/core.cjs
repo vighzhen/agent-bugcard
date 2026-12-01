@@ -38,7 +38,7 @@ const Bugcard = (() => {
     catch { return null; }
     const meta = envelope?.metadata;
     if (typeof envelope?.output !== 'string' || !Number.isFinite(meta?.duration_seconds)
-        || meta.duration_seconds < 0 || !Number.isInteger(meta.exit_code)) return null;
+        || meta.duration_seconds < 0 || !Number.isSafeInteger(meta.exit_code)) return null;
     return meta.exit_code;
   }
 

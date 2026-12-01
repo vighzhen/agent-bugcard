@@ -263,3 +263,27 @@ test('CLI rejects empty file operands instead of silently switching input', () =
   assert.equal(run(['--',example]).status,0);
   assert.equal(run(['--stdin'],input).status,0);
 });
+
+test('CLI does not infer failure from an unsafe legacy exit number', () => {
+  const input = exit_code => [
+    {type:'response_item',payload:{type:'function_call',name:'shell_command',call_id:'synthetic-cli-number'}},
+    {type:'response_item',payload:{type:'function_call_output',call_id:'synthetic-cli-number',
+      output:JSON.stringify({output:'SYNTHETIC_STDOUT',metadata:{duration_seconds:0.1,exit_code}})}}
+  ].map(x=>JSON.stringify(x)).join('\n')+'\n';
+  const opts = ['--stdin','--exit-codes'];
+  const baseline = run(opts,input(0));
+  assert.equal(baseline.status,0,baseline.stderr);
+  for (const number of [9007199254740992,-9007199254740992,1e100]) {
+    const result = run(opts,input(number));
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(result.stdout,baseline.stdout);
+    assert.equal(result.stderr,baseline.stderr);
+  }
+  const failed = run(opts,input(127));
+  assert.equal(failed.status,0,failed.stderr);
+  assert.match(failed.stdout,/127/);
+  assert.doesNotMatch(failed.stdout,/SYNTHETIC_STDOUT|synthetic-cli-number/);
+  const undisplayed = run(opts,input(256));
+  assert.notEqual(undisplayed.stdout,baseline.stdout);
+  assert.doesNotMatch(undisplayed.stdout,/256/);
+});
