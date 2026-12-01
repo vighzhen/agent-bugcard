@@ -185,9 +185,13 @@ const Bugcard = (() => {
     const blocks = Array.isArray(output) ? output : [{type: 'text', text: output}];
     for (const block of blocks) {
       if (!['text', 'input_text', 'output_text'].includes(block?.type) || typeof block.text !== 'string') continue;
-      const match = /^Chunk ID: [^\r\n]{1,128}\r?\nWall time: \d+(?:\.\d+)? seconds\r?\nProcess exited with code (-?\d{1,10})(?=\r?\n|$)/.exec(block.text.slice(0, 512));
-      if (match) return {code: Number(match[1])};
-      if (/^Chunk ID: [^\r\n]{1,128}\r?\nWall time: \d+(?:\.\d+)? seconds\r?\nProcess running with session ID \d{1,20}(?=\r?\n|$)/.test(block.text.slice(0, 512))) {
+      const limit = 512;
+      // Allow CRLF lookahead without treating the scan cutoff as end of line.
+      const header = block.text.slice(0, limit + 2);
+      const match = /^Chunk ID: [^\r\n]{1,128}\r?\nWall time: \d+(?:\.\d+)? seconds\r?\nProcess exited with code (-?\d{1,10})(?=\r?\n|$)/.exec(header);
+      if (match && match[0].length <= limit) return {code: Number(match[1])};
+      const running = /^Chunk ID: [^\r\n]{1,128}\r?\nWall time: \d+(?:\.\d+)? seconds\r?\nProcess running with session ID \d{1,20}(?=\r?\n|$)/.exec(header);
+      if (running && running[0].length <= limit) {
         return {pending: true};
       }
     }

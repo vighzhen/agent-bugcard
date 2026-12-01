@@ -251,3 +251,32 @@ test('malformed Codex wall times do not supply shell status evidence', () => {
   assert.doesNotMatch(malformed.stdout,/73|synthetic stdout/);
   assert.match(valid.stdout,/exit 73/i);
 });
+
+test('the shell header scan limit cannot turn a partial line into terminal evidence', () => {
+  const clip = 512;
+  const header = terminal => {
+    const lead = 'Chunk ID: fixture\nWall time: 0.';
+    const tail = ' seconds\n' + terminal;
+    return lead + '0'.repeat(clip - lead.length - tail.length) + tail;
+  };
+  const input = output => lines(
+    rsp('function_call','clipped-header',{name:'exec_command'}),
+    rsp('function_call_output','clipped-header',{output})
+  );
+  const exited = header('Process exited with code 7');
+  const running = header('Process running with session ID 123');
+  assert.equal(exited.length,clip);
+  for (const suffix of ['', '\nOutput:', '\r\nOutput:']) {
+    assert.deepEqual(parse(input(exited + suffix)).calls,[{n:1,kind:'Shell',state:'Error',exitCode:7}]);
+    assert.equal(parse(input(running + suffix)).calls[0].state,'Unpaired');
+  }
+  for (const output of [exited + 'x\n', exited + '8\n', exited + '99999999999999\n', running + 'x\n', running + '4\n']) {
+    assert.deepEqual(parse(input(output)).calls,[{n:1,kind:'Shell',state:'Returned'}]);
+  }
+  const cli = cp.spawnSync(process.execPath,[path.join(__dirname,'../bin/agent-bugcard.cjs'),'--stdin','--exit-codes'],{
+    input:input(exited + 'x\nOutput:\nDUMMY_PRIVATE_STDOUT'),encoding:'utf8'
+  });
+  assert.equal(cli.status,0);
+  assert.match(cli.stdout,/0 reported errors/);
+  assert.doesNotMatch(cli.stdout,/exit 7|DUMMY_PRIVATE_STDOUT|clipped-header/i);
+});
