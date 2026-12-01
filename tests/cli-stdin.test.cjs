@@ -287,3 +287,23 @@ test('CLI does not infer failure from an unsafe legacy exit number', () => {
   assert.notEqual(undisplayed.stdout,baseline.stdout);
   assert.doesNotMatch(undisplayed.stdout,/256/);
 });
+
+
+test('CLI reports non-object JSONL records without exposing their content', () => {
+  const fragments = 'null\n42\nfalse\n["private-fixture-array"]\n"private-fixture-string"\n';
+  const unrelated = '{"type":"unsupported","data":"private-fixture-object"}\n';
+  const baseline = run(['--stdin'], fs.readFileSync(example));
+  const mixed = run(['--stdin'], fragments + unrelated + fs.readFileSync(example, 'utf8'));
+  assert.equal(baseline.status, 0);
+  assert.equal(baseline.stderr, '');
+  assert.equal(mixed.status, 0);
+  assert.match(mixed.stderr, /^5 malformed lines skipped\r?\n$/);
+  assert.match(mixed.stdout, /5 malformed lines skipped/);
+  assert.doesNotMatch(mixed.stdout + mixed.stderr, /private-fixture/);
+
+  const only = run(['--stdin'], fragments + unrelated);
+  assert.equal(only.status, 2);
+  assert.equal(only.stdout, '');
+  assert.match(only.stderr, /5 malformed lines skipped/);
+  assert.doesNotMatch(only.stderr, /private-fixture/);
+});

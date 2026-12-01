@@ -97,7 +97,8 @@ const Bugcard = (() => {
       let event;
       try { event = JSON.parse(line); }
       catch { invalid++; continue; }
-      if (!event || typeof event !== 'object') continue;
+      // A JSONL trace record must be an object; unsupported object events remain ignorable.
+      if (!event || typeof event !== 'object' || Array.isArray(event)) { invalid++; continue; }
       const payload = event.payload;
       if (event.type === 'assistant' || event.type === 'user') {
         if (present(event.sessionId)) sessions['Claude Code'] = event.sessionId;
