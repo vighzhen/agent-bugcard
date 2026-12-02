@@ -62,12 +62,13 @@ const Bugcard = (() => {
     const completions = new Map();
     const sessions = {'Claude Code': '', 'Codex CLI': ''};
     let invalid = 0;
-    function key(format, id) {
-      return JSON.stringify([format, sessions[format], id]);
+    let execStream = 0;
+    function key(format, id, scope = null) {
+      return JSON.stringify([format, scope, scope === null ? sessions[format] : null, id]);
     }
-    function add(format, id, name) {
+    function add(format, id, name, scope) {
       if (!present(id) || !present(name)) return;
-      const callKey = key(format, id);
+      const callKey = key(format, id, scope);
       if (!calls.has(callKey)) calls.set(callKey, {format, name});
     }
     function end(format, id, state, code, legacyCode = null, pending = false) {
@@ -81,8 +82,8 @@ const Bugcard = (() => {
         legacyCode: previous?.legacyCode ? previous.legacyCode : legacyCode ?? previous?.legacyCode
       });
     }
-    function complete(id, code, failed = false) {
-      const callKey = key('Codex CLI', id);
+    function complete(id, code, failed = false, scope) {
+      const callKey = key('Codex CLI', id, scope);
       const previous = completions.get(callKey);
       // 结构化结果可能重复；后来的成功镜像不能覆盖已经明确的失败。
       const nonzero = Number.isInteger(code) && code !== 0;
@@ -116,6 +117,21 @@ const Bugcard = (() => {
         if (['function_call_output', 'custom_tool_call_output'].includes(payload.type)) {
           const header = codexShellHeader(payload.output);
           end('Codex CLI', payload.call_id, 'Returned', header?.code, legacyShellExit(payload.output), header?.pending);
+        }
+      // Public `codex exec --json` uses a separate envelope and item-ID namespace.
+      } else if (event.type === 'thread.started' && present(event.thread_id)) {
+        execStream++;
+      } else if (['item.started','item.completed'].includes(event.type)
+          && event.item?.type === 'command_execution' && present(event.item.id)) {
+        const item = event.item;
+        const scope = 'exec:' + execStream;
+        add('Codex CLI', item.id, 'exec_command', scope);
+        if (event.type === 'item.completed') {
+          const code = Number.isSafeInteger(item.exit_code) ? item.exit_code : null;
+          const failed = ['failed','declined'].includes(item.status);
+          if (code !== null || failed || item.status === 'completed') {
+            complete(item.id, code, failed, scope);
+          }
         }
       } else if (event.type === 'event_msg' && payload) {
         if (payload.type === 'exec_command_end' && present(payload.call_id) && Number.isSafeInteger(payload.exit_code)) {
