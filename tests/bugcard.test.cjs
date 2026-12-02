@@ -280,3 +280,47 @@ test('the shell header scan limit cannot turn a partial line into terminal evide
   assert.match(cli.stdout,/0 reported errors/);
   assert.doesNotMatch(cli.stdout,/exit 7|DUMMY_PRIVATE_STDOUT|clipped-header/i);
 });
+
+test('blank tool identities do not create public receipt rows in either dialect', () => {
+  const header = 'Chunk ID: fixture\nWall time: 0.1 seconds\nProcess exited with code 77';
+  const run = (input, format) => cp.spawnSync(process.execPath,
+    [path.join(__dirname, '../bin/agent-bugcard.cjs'), '--stdin', '--format', format, '--exit-codes'],
+    {input, encoding: 'utf8'});
+  for (const blank of [' ', '\t\r\n', '\u00a0\u3000']) {
+    const input = lines(
+      cla(blank, 'Bash', {}), res(blank, true, 'Exit code 77\nSYNTHETIC_PRIVATE'),
+      rsp('function_call', blank, {name:'exec_command'}),
+      rsp('function_call_output', blank, {output:header}),
+      {type:'event_msg', payload:{type:'item_completed',
+        item:{id:blank,type:'CommandExecution',status:'completed',exit_code:77}}},
+      cla('ignored-claude', blank, {}), rsp('custom_tool_call', 'ignored-codex', {name:blank})
+    );
+    assert.deepEqual(parse(input).calls, []);
+    for (const format of ['md','text','svg']) {
+      const result = run(input, format);
+      assert.equal(result.status, 2, result.stderr);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /No supported tool calls found/);
+      assert.doesNotMatch(result.stderr, /SYNTHETIC_PRIVATE|ignored-|77/);
+    }
+  }
+});
+
+test('a blank session marker does not sever a known call or join two named sessions', () => {
+  const meta = id => ({type:'session_meta', payload:{id}});
+  const inClaude = (event, sessionId) => ({...event, sessionId});
+  const events = lines(
+    meta('first'), rsp('function_call','same',{name:'exec_command'}),
+    meta('  '), rsp('function_call_output','same',{output:'fixture'}),
+    meta('second'), rsp('function_call','same',{name:'apply_patch'}),
+    inClaude(cla('same','Read',{}), 'claude-one'),
+    inClaude(res('same',false,'fixture'), '\t'),
+    inClaude(cla('same','Edit',{}), 'claude-two')
+  );
+  const report = parse(events);
+  assert.deepEqual(report.calls, [
+    {n:1,kind:'Shell',state:'Returned'}, {n:2,kind:'Edit',state:'Unpaired'},
+    {n:3,kind:'Read',state:'Returned'}, {n:4,kind:'Edit',state:'Unpaired'}
+  ]);
+  assert.equal(report.unmatched, 0);
+});

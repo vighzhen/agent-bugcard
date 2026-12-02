@@ -10,7 +10,7 @@ const Bugcard = (() => {
   }));
   const limit=20*1024*1024;
   const kind=(s)=>groups.get(s)||'Other';
-  const present=(x)=>typeof x==='string' && x.length>0;
+  const present=(x)=>typeof x==='string' && /\S/.test(x);
   function firstText(content) {
     if (typeof content === 'string') return content;
     if (Array.isArray(content) && content[0]?.type === 'text') return content[0].text;
