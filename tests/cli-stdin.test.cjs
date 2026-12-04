@@ -331,3 +331,78 @@ test('CLI keeps coverage diagnostics when the selected failure cannot be found',
   assert.match(selected.stdout,/1 malformed lines skipped; 1 unmatched result IDs/);
   assert.doesNotMatch(selected.stdout + selected.stderr,/synthetic-private/);
 });
+
+test('CLI --output writes exact UTF-8 bytes without using stdout', t => {
+  const folder = fs.mkdtempSync(join(require('node:os').tmpdir(),'bugcard-output-'));
+  t.after(() => fs.rmSync(folder,{recursive:true,force:true}));
+  for (const format of ['svg','md','text']) {
+    const out = join(folder,'诊断卡.'+format);
+    const opts = ['--lang','zh-Hans','--format',format,'--exit-codes'];
+    const expected = run([example,...opts]);
+    assert.equal(expected.status,0,expected.stderr);
+    const actual = run(['--stdin',...opts,'--output',out],fs.readFileSync(example));
+    assert.equal(actual.status,0,actual.stderr);
+    assert.equal(actual.stdout,'');
+    assert.deepEqual(fs.readFileSync(out),Buffer.from(expected.stdout,'utf8'));
+    assert.match(expected.stdout,/退出码 127/);
+    if (process.platform !== 'win32') assert.equal(fs.statSync(out).mode & 0o077,0);
+  }
+});
+
+test('CLI --output is exclusive and never copies input or filenames into errors', t => {
+  const folder = fs.mkdtempSync(join(require('node:os').tmpdir(),'bugcard-exclusive-'));
+  t.after(() => fs.rmSync(folder,{recursive:true,force:true}));
+  const existing = join(folder,'private-destination');
+  fs.writeFileSync(existing,fs.readFileSync(example));
+  const before = fs.readFileSync(existing);
+  const collisions = [
+    [example,'--output',existing], [existing,'--output',existing], [example,'--output',folder],
+    [example,'--output',join(folder,'missing','private-destination')],
+  ];
+  for (const args of collisions) {
+    const result = run(args);
+    assert.equal(result.status,2,result.stderr);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,/Could not create output file/);
+    assert.doesNotMatch(result.stderr,/private-destination|sample-check/);
+    assert.deepEqual(fs.readFileSync(existing),before);
+  }
+  const absent = join(folder,'should-not-exist');
+  assert.equal(run(['--stdin','--output',absent],'invalid input').status,2);
+  assert.equal(run([example,'--output',absent,'--output',existing]).status,2);
+  assert.equal(run([example,'--output','--help']).status,2);
+  assert.equal(fs.existsSync(absent),false);
+});
+
+test('competing real CLI exports publish exactly one complete receipt', async t => {
+  const {spawn} = require('node:child_process');
+  const folder = fs.mkdtempSync(join(require('node:os').tmpdir(),'bugcard-contention-'));
+  t.after(() => fs.rmSync(folder,{recursive:true,force:true}));
+  const destination = join(folder,'private-collision.svg');
+  const options = ['en','zh-Hans'].map(lang => ['--lang',lang,'--format','svg']);
+  const expected = options.map(opts => {
+    const expectedResult = run([example,...opts]);
+    assert.equal(expectedResult.status,0,expectedResult.stderr);
+    return expectedResult.stdout;
+  });
+  assert.notEqual(expected[0],expected[1]);
+  const actual = await Promise.all(options.map(opts => new Promise((resolve,reject) => {
+    const child = spawn(process.execPath,[
+      join(__dirname,'../bin/agent-bugcard.cjs'), example, ...opts, '--output', destination
+    ],{stdio:['ignore','pipe','pipe']});
+    let stdout='', stderr='';
+    child.stdout.setEncoding('utf8').on('data',data => { stdout+=data; });
+    child.stderr.setEncoding('utf8').on('data',data => { stderr+=data; });
+    child.on('error',reject);
+    child.on('close',(status,signal) => resolve({status,signal,stdout,stderr}));
+  })));
+  assert.deepEqual(actual.map(x=>x.status).sort(),[0,2]);
+  for (const result of actual) {
+    assert.equal(result.signal,null);
+    assert.equal(result.stdout,'');
+    assert.doesNotMatch(result.stderr,/private-collision/);
+  }
+  const winner=actual.findIndex(x=>x.status===0);
+  assert.deepEqual(fs.readFileSync(destination),Buffer.from(expected[winner],'utf8'));
+  assert.deepEqual(fs.readdirSync(folder),['private-collision.svg']);
+});
