@@ -433,3 +433,37 @@ test('CLI retries the same name after an OS-limited write without leaving a part
   assert.deepEqual(fs.readFileSync(dest),Buffer.from(normal.stdout,'utf8'));
   assert.deepEqual(fs.readdirSync(folder),['可重试.svg']);
 });
+
+test('CLI explains unsupported hard links and leaves the destination clean', t => {
+  const folder = fs.mkdtempSync(join(require('node:os').tmpdir(),'bugcard-no-links-'));
+  t.after(() => fs.rmSync(folder,{recursive:true,force:true}));
+  const out = join(folder,'private-destination.svg');
+  const preload = join(folder,'simulate-link.cjs');
+  fs.writeFileSync(preload,`
+    const fs = require('node:fs');
+    fs.linkSync = (candidate) => {
+      if (fs.statSync(candidate).size === 0) throw new Error('empty fixture');
+      throw Object.assign(new Error('private filesystem detail'),{code:process.env.TEST_LINK_ERROR});
+    };
+  `);
+  for (const [lang,code,hint] of [
+    ['en','ENOTSUP',/hard links.*omit --output/i],
+    ['zh-Hans','EOPNOTSUPP',/硬链接.*去掉 --output/],
+    ['zh-Hant','ENOSYS',/硬連結.*省略 --output/],
+    ['en','EACCES',/Choose a new filename/],
+  ]) {
+    const opts = [example,'--lang',lang,'--format','svg'];
+    const env = {...process.env, TEST_LINK_ERROR:code};
+    const failed = spawnSync(process.execPath,['--require',preload,cli,...opts,'--output',out],{
+      env, encoding:'utf8',
+    });
+    assert.equal(failed.status,2,failed.stderr);
+    assert.equal(failed.stdout,'');
+    assert.match(failed.stderr,hint);
+    assert.doesNotMatch(failed.stderr,/private filesystem detail|private-destination/);
+    assert.deepEqual(fs.readdirSync(folder),['simulate-link.cjs']);
+    const fallback = spawnSync(process.execPath,['--require',preload,cli,...opts],{env,encoding:'utf8'});
+    assert.equal(fallback.status,0,fallback.stderr);
+    assert.equal(fallback.stdout,run(opts).stdout);
+  }
+});

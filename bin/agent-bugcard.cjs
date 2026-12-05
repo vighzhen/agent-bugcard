@@ -27,6 +27,11 @@ const createError = {
   'zh-Hans': '无法新建输出文件。请选择已有可写文件夹内的新文件名。',
   'zh-Hant': '無法新增輸出檔案。請選擇既有可寫資料夾內的新檔名。'
 }[lang];
+const linkError = {
+  en: 'This destination does not support hard links. Use a different folder or omit --output for UTF-8 stdout.',
+  'zh-Hans': '此输出位置不支持硬链接。请选择其他文件夹，或去掉 --output 以输出 UTF-8 文本。',
+  'zh-Hant': '此輸出位置不支援硬連結。請選擇其他資料夾，或省略 --output 以輸出 UTF-8 文字。'
+}[lang];
 const NOT_REGULAR = Symbol('not a regular file');
 const usage = t('cliUsage') + ': node bin/agent-bugcard.cjs [--lang en|zh-Hans|zh-Hant] [--format md|svg|text] [--output PATH] [--summary-only] [--hide-categories] [--exit-codes] [--call NUMBER] ([--] FILE | --stdin)';
 
@@ -99,11 +104,13 @@ function renderReceipt(bytes) {
     }
     writeNewFile(output,body);
   } catch (error) {
+    if (error === OUTPUT_LINK_UNSUPPORTED) fail(linkError);
     fail(error === OUTPUT_WRITE_FAILED ? ioError.write : createError);
   }
 }
 
 const OUTPUT_WRITE_FAILED = Symbol('output write failed');
+const OUTPUT_LINK_UNSUPPORTED = Symbol('output link unavailable');
 function writeNewFile(destination, body) {
   // Stage on the destination filesystem. Linking a complete file publishes it
   // at once without replacing an existing name, even with competing writers.
@@ -115,7 +122,12 @@ function writeNewFile(destination, body) {
     } catch {
       throw OUTPUT_WRITE_FAILED;
     }
-    fs.linkSync(candidate,destination);
+    try {
+      fs.linkSync(candidate,destination);
+    } catch (error) {
+      if (['ENOTSUP','EOPNOTSUPP','ENOSYS'].includes(error?.code)) throw OUTPUT_LINK_UNSUPPORTED;
+      throw error;
+    }
   } finally {
     // Never clean up the requested destination; another writer may own it.
     // Cleanup failure after publication does not invalidate the complete card.
