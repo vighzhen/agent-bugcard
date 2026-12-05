@@ -97,9 +97,30 @@ function renderReceipt(bytes) {
     if (process.platform === 'win32' && output.slice(path.win32.parse(output).root.length).includes(':')) {
       fail(createError);
     }
-    fs.writeFileSync(output,body,{encoding:'utf8',flag:'wx',mode:0o600});
-  } catch {
-    fail(createError);
+    writeNewFile(output,body);
+  } catch (error) {
+    fail(error === OUTPUT_WRITE_FAILED ? ioError.write : createError);
+  }
+}
+
+const OUTPUT_WRITE_FAILED = Symbol('output write failed');
+function writeNewFile(destination, body) {
+  // Stage on the destination filesystem. Linking a complete file publishes it
+  // at once without replacing an existing name, even with competing writers.
+  const staging=fs.mkdtempSync(path.join(path.dirname(destination),'.bugcard-'));
+  const candidate=path.join(staging,'receipt');
+  try {
+    try {
+      fs.writeFileSync(candidate,body,{encoding:'utf8',flag:'wx',mode:0o600});
+    } catch {
+      throw OUTPUT_WRITE_FAILED;
+    }
+    fs.linkSync(candidate,destination);
+  } finally {
+    // Never clean up the requested destination; another writer may own it.
+    // Cleanup failure after publication does not invalidate the complete card.
+    try { fs.unlinkSync(candidate); } catch {}
+    try { fs.rmdirSync(staging); } catch {}
   }
 }
 

@@ -406,3 +406,30 @@ test('competing real CLI exports publish exactly one complete receipt', async t 
   assert.deepEqual(fs.readFileSync(destination),Buffer.from(expected[winner],'utf8'));
   assert.deepEqual(fs.readdirSync(folder),['private-collision.svg']);
 });
+
+test('CLI retries the same name after an OS-limited write without leaving a partial export', {
+  skip: process.platform !== 'linux' || !fs.existsSync('/bin/bash'),
+}, t => {
+  const folder = fs.mkdtempSync(join(require('node:os').tmpdir(),'bugcard-short-write-'));
+  t.after(() => fs.rmSync(folder,{recursive:true,force:true}));
+  const dest = join(folder,'可重试.svg');
+  const opts = [example,'--lang','zh-Hans','--format','svg','--exit-codes'];
+  const normal = run(opts);
+  assert.equal(normal.status,0,normal.stderr);
+  // On Linux Bash an output block is at most 1024 bytes. The kernel, not a
+  // stubbed fs, stops this write after it has made partial progress.
+  assert.ok(Buffer.byteLength(normal.stdout) > 1024);
+  const limited = spawnSync('/bin/bash',[
+    '-c','trap "" XFSZ; ulimit -f 1 || exit 125; exec "$@"','bugcard-test',
+    process.execPath,cli,...opts,'--output',dest,
+  ], {encoding:'utf8',timeout:5000});
+  assert.ifError(limited.error);
+  assert.equal(limited.status,2);
+  assert.equal(limited.stdout,'');
+  assert.match(limited.stderr,/无法写入输出/);
+  assert.deepEqual(fs.readdirSync(folder),[]);
+  const recovered = run([...opts,'--output',dest]);
+  assert.equal(recovered.status,0,recovered.stderr);
+  assert.deepEqual(fs.readFileSync(dest),Buffer.from(normal.stdout,'utf8'));
+  assert.deepEqual(fs.readdirSync(folder),['可重试.svg']);
+});

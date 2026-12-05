@@ -42,7 +42,7 @@ node bin/agent-bugcard.cjs examples/claude.synthetic.jsonl --lang zh-Hant --exit
 node bin/agent-bugcard.cjs examples/claude.synthetic.jsonl --lang zh-Hant --call 3 --exit-codes --format svg > receipt.svg
 ```
 
-上方含 `>` 的匯出範例適用於 Bash（或其他 POSIX Shell）及 PowerShell 7.4+。Windows PowerShell 5.1 預設會將重新導向的輸出寫成 UTF-16LE；可用 `--output` 直接儲存 UTF-8，不必重新導向。它只新增檔案，不覆寫現有檔案。
+上方含 `>` 的匯出範例適用於 Bash（或其他 POSIX Shell）及 PowerShell 7.4+。Windows PowerShell 5.1 預設會將重新導向的輸出寫成 UTF-16LE；可用 `--output` 直接儲存 UTF-8，不必重新導向。它只公布完整的新檔案，不覆寫現有檔案。請選用支援硬連結的可寫資料夾（例如 NTFS 或 ext4）；否則可用瀏覽器匯出，或在支援 UTF-8 的終端重新導向輸出。
 
 ```sh
 node bin/agent-bugcard.cjs --format svg --lang zh-Hant --exit-codes --output card.svg examples/claude.synthetic.jsonl

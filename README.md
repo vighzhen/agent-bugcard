@@ -31,7 +31,7 @@ node bin/agent-bugcard.cjs examples/claude.synthetic.jsonl --call 3 --exit-codes
 node bin/agent-bugcard.cjs path/to/session.jsonl --summary-only > receipt.md
 ```
 
-The `>` examples assume Bash (or another POSIX shell) or PowerShell 7.4+. Windows PowerShell 5.1 rewrites redirected output as UTF-16LE by default. Use `--output` to write UTF-8 directly on any shell, without redirecting stdout. It creates a new file and refuses to overwrite an existing one.
+The `>` examples assume Bash (or another POSIX shell) or PowerShell 7.4+. Windows PowerShell 5.1 rewrites redirected output as UTF-16LE by default. Use `--output` to write UTF-8 directly on any shell, without redirecting stdout. It publishes a complete new file without replacing an existing name. Use a writable folder on a filesystem that supports hard links (for example, NTFS or ext4); otherwise use the browser export or UTF-8 stdout.
 
 ```sh
 node bin/agent-bugcard.cjs --format svg --lang en --exit-codes --output card.svg examples/claude.synthetic.jsonl
