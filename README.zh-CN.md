@@ -48,6 +48,8 @@ node bin/agent-bugcard.cjs examples/claude.synthetic.jsonl --lang zh-Hans --call
 node bin/agent-bugcard.cjs --format svg --lang zh-Hans --exit-codes --output card.svg examples/claude.synthetic.jsonl
 ```
 
+如果 CLI 被强制终止，输出位置旁可能残留 `.bugcard-*` 暂存目录，其中可能含有回执正文。请勿分享它；确认该目录中没有仍在进行的导出后，只清理本次留下的暂存目录，不必删除已完整生成的目标文件。
+
 也可以把本地程序的输出通过管道传给 `--stdin`，不用生成中间 JSONL 文件。此参数与文件名二选一，输入仍在本机处理，上限同为 20 MiB。此选项已在当前 `main` 提供，`v0.3.0` 标签不支持。下面的虚构样例在 Bash 或其他 POSIX shell 中运行。Windows PowerShell 请用上面的文件名方式，不要用 `cat` 管道。CLI 输入须为 UTF-8，可带 BOM：
 
 ```sh

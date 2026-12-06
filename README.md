@@ -37,6 +37,8 @@ The `>` examples assume Bash (or another POSIX shell) or PowerShell 7.4+. Window
 node bin/agent-bugcard.cjs --format svg --lang en --exit-codes --output card.svg examples/claude.synthetic.jsonl
 ```
 
+If the CLI is forcibly terminated, it can leave a `.bugcard-*` staging directory beside the chosen output. It can contain receipt text. Keep it private, and remove only the leftover from that export, after verifying that no export is still running in the folder. A completed destination file does not need to be removed.
+
 Use `--stdin` instead of a filename (not both) to read piped input locally, up to 20 MiB. This option is on current `main`, not in the v0.3.0 tag. Try the bundled synthetic session in Bash or another POSIX shell. In Windows PowerShell, use the filename form above rather than piping with `cat`. The CLI expects UTF-8 input, with or without a BOM:
 
 ```sh
