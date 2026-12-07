@@ -114,7 +114,10 @@ const OUTPUT_LINK_UNSUPPORTED = Symbol('output link unavailable');
 function writeNewFile(destination, body) {
   // Stage on the destination filesystem. Linking a complete file publishes it
   // at once without replacing an existing name, even with competing writers.
-  const staging=fs.mkdtempSync(path.join(path.dirname(destination),'.bugcard-'));
+  const parent=path.dirname(destination);
+  // POSIX resolves each symlink before a following ..; path.join is lexical.
+  const stageParent=process.platform === 'win32' ? parent : fs.realpathSync.native(parent);
+  const staging=fs.mkdtempSync(path.join(stageParent,'.bugcard-'));
   const candidate=path.join(staging,'receipt');
   try {
     try {

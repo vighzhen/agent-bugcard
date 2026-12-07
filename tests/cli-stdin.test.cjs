@@ -467,3 +467,27 @@ test('CLI explains unsupported hard links and leaves the destination clean', t =
     assert.equal(fallback.stdout,run(opts).stdout);
   }
 });
+
+test('POSIX output follows a symlink before resolving the parent component', {
+  skip: process.platform === 'win32',
+}, t => {
+  const folder = fs.mkdtempSync(join(require('node:os').tmpdir(),'bugcard-output-alias-'));
+  t.after(() => fs.rmSync(folder,{recursive:true,force:true}));
+  const real = join(folder,'real');
+  fs.mkdirSync(join(real,'nested'),{recursive:true});
+  fs.mkdirSync(join(real,'reports'));
+  fs.symlinkSync(join(real,'nested'),join(folder,'alias'),'dir');
+  // Pass the spelling unchanged; POSIX resolves alias before the .. component.
+  const spelled = folder+'/alias/../reports/result.svg';
+  const dest = join(real,'reports','result.svg');
+  const opts = [example,'--format','svg'];
+  const expected = run(opts);
+  assert.equal(expected.status,0,expected.stderr);
+  const exported = run([...opts,'--output',spelled]);
+  assert.equal(exported.status,0,exported.stderr);
+  assert.deepEqual(fs.readFileSync(dest),Buffer.from(expected.stdout,'utf8'));
+  assert.equal(run([...opts,'--output',spelled]).status,2);
+  assert.deepEqual(fs.readFileSync(dest),Buffer.from(expected.stdout,'utf8'));
+  assert.deepEqual(fs.readdirSync(join(real,'reports')),['result.svg']);
+  assert.deepEqual(fs.readdirSync(folder).sort(),['alias','real']);
+});
