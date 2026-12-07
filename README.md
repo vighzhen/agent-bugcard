@@ -31,7 +31,13 @@ node bin/agent-bugcard.cjs examples/claude.synthetic.jsonl --call 3 --exit-codes
 node bin/agent-bugcard.cjs path/to/session.jsonl --summary-only > receipt.md
 ```
 
-The `>` examples assume Bash (or another POSIX shell) or PowerShell 7.4+. Windows PowerShell 5.1 rewrites redirected output as UTF-16LE by default. On 5.1, open the log in the browser edition and choose **Save SVG** or **Save Markdown** instead.
+The `>` examples assume Bash (or another POSIX shell) or PowerShell 7.4+. Windows PowerShell 5.1 rewrites redirected output as UTF-16LE by default. Use `--output` to write UTF-8 directly on any shell, without redirecting stdout. It publishes a complete new file without replacing an existing name. Use a writable folder on a filesystem that supports hard links (for example, NTFS or ext4); otherwise use the browser export or UTF-8 stdout.
+
+```sh
+node bin/agent-bugcard.cjs --format svg --lang en --exit-codes --output card.svg examples/claude.synthetic.jsonl
+```
+
+If the CLI is forcibly terminated, it can leave a `.bugcard-*` staging directory beside the chosen output. It can contain receipt text. Keep it private, and remove only the leftover from that export, after verifying that no export is still running in the folder. A completed destination file does not need to be removed.
 
 Use `--stdin` instead of a filename (not both) to read piped input locally, up to 20 MiB. This option is on current `main`, not in the v0.3.0 tag. Try the bundled synthetic session in Bash or another POSIX shell. In Windows PowerShell, use the filename form above rather than piping with `cat`. The CLI expects UTF-8 input, with or without a BOM:
 

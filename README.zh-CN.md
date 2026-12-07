@@ -42,7 +42,13 @@ node bin/agent-bugcard.cjs examples/claude.synthetic.jsonl --lang zh-Hans --exit
 node bin/agent-bugcard.cjs examples/claude.synthetic.jsonl --lang zh-Hans --call 3 --exit-codes --format svg > receipt.svg
 ```
 
-上面带 `>` 的导出示例适用于 Bash（或其他 POSIX Shell）和 PowerShell 7.4+。Windows PowerShell 5.1 默认会把重定向结果写成 UTF-16LE；使用 5.1 时，可在浏览器版打开日志，选择 **保存 SVG** 或 **保存 Markdown**。
+上面带 `>` 的导出示例适用于 Bash（或其他 POSIX Shell）和 PowerShell 7.4+。Windows PowerShell 5.1 默认会把重定向结果写成 UTF-16LE；可用 `--output` 直接保存 UTF-8，无需重定向。它只公布完整的新文件，不覆盖已有文件。请选择支持硬链接的可写目录（例如 NTFS 或 ext4）；否则可用浏览器导出，或在支持 UTF-8 的终端重定向输出。
+
+```sh
+node bin/agent-bugcard.cjs --format svg --lang zh-Hans --exit-codes --output card.svg examples/claude.synthetic.jsonl
+```
+
+如果 CLI 被强制终止，输出位置旁可能残留 `.bugcard-*` 暂存目录，其中可能含有回执正文。请勿分享它；确认该目录中没有仍在进行的导出后，只清理本次留下的暂存目录，不必删除已完整生成的目标文件。
 
 也可以把本地程序的输出通过管道传给 `--stdin`，不用生成中间 JSONL 文件。此参数与文件名二选一，输入仍在本机处理，上限同为 20 MiB。此选项已在当前 `main` 提供，`v0.3.0` 标签不支持。下面的虚构样例在 Bash 或其他 POSIX shell 中运行。Windows PowerShell 请用上面的文件名方式，不要用 `cat` 管道。CLI 输入须为 UTF-8，可带 BOM：
 

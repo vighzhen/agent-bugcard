@@ -17,21 +17,28 @@ const Bugcard = (() => {
     return null;
   }
 
+  const differentFailures = (a,b) => Number.isInteger(a) && a !== 0
+    && Number.isInteger(b) && b !== 0 && a !== b;
+
   function codexShellHeader(output) {
     const blocks = Array.isArray(output) ? output : [{type: 'text', text: output}];
+    let code, pending = false, conflicting = false;
     for (const block of blocks) {
       if (!['text', 'input_text', 'output_text'].includes(block?.type) || typeof block.text !== 'string') continue;
       const limit = 512;
       // Allow CRLF lookahead without treating the scan cutoff as end of line.
       const header = block.text.slice(0, limit + 2);
       const match = /^Chunk ID: [^\r\n]{1,128}\r?\nWall time: \d+(?:\.\d+)? seconds\r?\nProcess exited with code (-?\d{1,10})(?=\r?\n|$)/.exec(header);
-      if (match && match[0].length <= limit) return {code: Number(match[1])};
-      const running = /^Chunk ID: [^\r\n]{1,128}\r?\nWall time: \d+(?:\.\d+)? seconds\r?\nProcess running with session ID \d{1,20}(?=\r?\n|$)/.exec(header);
-      if (running && running[0].length <= limit) {
-        return {pending: true};
+      if (match && match[0].length <= limit) {
+        const next = Number(match[1]);
+        conflicting ||= differentFailures(code,next);
+        code = code || next;
+        continue;
       }
+      const running = /^Chunk ID: [^\r\n]{1,128}\r?\nWall time: \d+(?:\.\d+)? seconds\r?\nProcess running with session ID \d{1,20}(?=\r?\n|$)/.exec(header);
+      if (running && running[0].length <= limit) pending = true;
     }
-    return null;
+    return {code, pending, conflicting};
   }
 
   function legacyShellExit(output) {
@@ -71,7 +78,7 @@ const Bugcard = (() => {
       const callKey = key(format, id, scope);
       if (!calls.has(callKey)) calls.set(callKey, {format, name});
     }
-    function end(format, id, state, code, legacyCode = null, pending = false) {
+    function end(format, id, state, code, legacyCode = null, pending = false, conflicting = false) {
       if (!present(id)) return;
       const callKey = key(format, id);
       const previous = results.get(callKey);
@@ -79,17 +86,24 @@ const Bugcard = (() => {
         state: previous?.state === 'Error' ? 'Error' : state,
         pending: pending || previous?.pending === true,
         code: previous?.code ? previous.code : code ?? previous?.code,
-        legacyCode: previous?.legacyCode ? previous.legacyCode : legacyCode ?? previous?.legacyCode
+        legacyCode: previous?.legacyCode ? previous.legacyCode : legacyCode ?? previous?.legacyCode,
+        codeConflict: conflicting || previous?.codeConflict || differentFailures(previous?.code,code),
+        legacyCodeConflict: previous?.legacyCodeConflict || differentFailures(previous?.legacyCode,legacyCode)
       });
     }
-    function complete(id, code, failed = false, scope) {
+    function complete(id, code, failed = false, scope, declined = false) {
       const callKey = key('Codex CLI', id, scope);
       const previous = completions.get(callKey);
       // 结构化结果可能重复；后来的成功镜像不能覆盖已经明确的失败。
       const nonzero = Number.isInteger(code) && code !== 0;
       const priorNonzero = Number.isInteger(previous?.code) && previous.code !== 0;
       const state = failed || nonzero || previous?.state === 'Error' ? 'Error' : 'Returned';
-      completions.set(callKey, {state, code: nonzero || !priorNonzero ? code ?? previous?.code : previous.code});
+      const conflictingCode = previous?.conflictingCode === true
+        || (nonzero && priorNonzero && code !== previous.code);
+      completions.set(callKey, {
+        state, conflictingCode, declined: declined || previous?.declined === true,
+        code: priorNonzero ? previous.code : code ?? previous?.code
+      });
     }
     // Tolerate one UTF-8 BOM at the file boundary without masking malformed later records.
     const jsonl = text.startsWith('\uFEFF') ? text.slice(1) : text;
@@ -116,7 +130,8 @@ const Bugcard = (() => {
         if (['function_call', 'custom_tool_call'].includes(payload.type)) add('Codex CLI', payload.call_id, payload.name);
         if (['function_call_output', 'custom_tool_call_output'].includes(payload.type)) {
           const header = codexShellHeader(payload.output);
-          end('Codex CLI', payload.call_id, 'Returned', header?.code, legacyShellExit(payload.output), header?.pending);
+          end('Codex CLI', payload.call_id, 'Returned', header.code,
+            legacyShellExit(payload.output), header.pending, header.conflicting);
         }
       // Public `codex exec --json` uses a separate envelope and item-ID namespace.
       } else if (event.type === 'thread.started' && present(event.thread_id)) {
@@ -126,11 +141,11 @@ const Bugcard = (() => {
         const item = event.item;
         const scope = 'exec:' + execStream;
         add('Codex CLI', item.id, 'exec_command', scope);
-        if (event.type === 'item.completed') {
+        if (event.type === 'item.completed' && item.status !== 'in_progress') {
           const code = Number.isSafeInteger(item.exit_code) ? item.exit_code : null;
           const failed = ['failed','declined'].includes(item.status);
           if (code !== null || failed || item.status === 'completed') {
-            complete(item.id, code, failed, scope);
+            complete(item.id, code, failed, scope, item.status === 'declined');
           }
         }
       } else if (event.type === 'event_msg' && payload) {
@@ -140,12 +155,12 @@ const Bugcard = (() => {
         const item = payload.item;
         if (['item_started', 'item_completed'].includes(payload.type) && item?.type === 'CommandExecution' && present(item.id)) {
           add('Codex CLI', item.id, 'exec_command');
-          if (payload.type === 'item_completed') {
+          if (payload.type === 'item_completed' && item.status !== 'in_progress') {
             const code = Number.isSafeInteger(item.exit_code) ? item.exit_code : null;
             const failed = ['failed','declined'].includes(item.status);
             // The record name alone is not terminal evidence and must not erase a known result.
             if (code !== null || failed || item.status === 'completed') {
-              complete(item.id, code, failed);
+              complete(item.id, code, failed, undefined, item.status === 'declined');
             }
           }
         }
@@ -161,16 +176,24 @@ const Bugcard = (() => {
       const completion = group === 'Shell' ? completions.get(id) : undefined;
       // Claude's textual exit header is recognized only on a Bash error result.
       const acceptsExit = call.format === 'Codex CLI' ? group === 'Shell' : call.name === 'Bash';
-      const legacyCode = call.name === 'shell' || call.name === 'shell_command' ? result?.legacyCode : null;
-      // 结构化非零值优先；结构化零值不能抹掉明确的输出失败证据。
+      const legacyShell = call.name === 'shell' || call.name === 'shell_command';
+      const legacyCode = legacyShell ? result?.legacyCode : null;
+      // Preserve the failure, but never choose between contradictory mirrors
+      // when the authoritative structured record does not resolve it.
+      const conflictingOutput = call.format === 'Codex CLI' && acceptsExit &&
+        (result?.codeConflict || (legacyShell &&
+          (result?.legacyCodeConflict || differentFailures(result?.code,legacyCode))));
+      const trustedFailureCode = Number.isInteger(completion?.code) && completion.code !== 0;
       const candidates = [completion?.code, result?.code, legacyCode];
-      const code = acceptsExit
+      // A declined execution is not evidence of a process having exited.
+      const code = acceptsExit && !completion?.declined && !completion?.conflictingCode && (!conflictingOutput || trustedFailureCode)
         ? candidates.find(value => Number.isInteger(value) && value !== 0)
           ?? completion?.code ?? result?.code ?? legacyCode
         : null;
       const awaitingExit = group === 'Shell' && call.format === 'Codex CLI' && result?.pending;
       let state = completion?.state ?? (awaitingExit ? 'Unpaired' : result?.state ?? 'Unpaired');
       // A contradictory zero exit must not erase a known terminal failure.
+      if (conflictingOutput) state = 'Error';
       if (Number.isInteger(code) && state !== 'Error') state = code === 0 ? 'Returned' : 'Error';
       const row = {n: rows.length + 1, kind: group, state};
       // Preserve failures outside 1..255 as errors, but never export that number.

@@ -69,3 +69,21 @@ test('Windows PowerShell and modern PowerShell redirect localized SVG differentl
     t.diagnostic('PowerShell 7.4+ unavailable; skipped modern comparison');
   }
 });
+
+test('Windows PowerShell 5.1 --output bypasses redirected-text encoding', {skip:process.platform !== 'win32'}, t => {
+  const version = psVersion('powershell.exe');
+  if (!version?.startsWith('5.1.')) return t.skip('Windows PowerShell 5.1 is unavailable');
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'bugcard-output-powershell-'));
+  t.after(() => fs.rmSync(folder, {recursive:true, force:true}));
+  const output = path.join(folder, '诊断卡.svg');
+  const command = `& ${[process.execPath, ...args, '--output', output].map(quote).join(' ')}; exit $LASTEXITCODE`;
+  assert.equal(assertSuccess(psCommand('powershell.exe',command)).length,0);
+  const actual = fs.readFileSync(output);
+  const baseline = assertSuccess(run(process.execPath,args));
+  assert.deepEqual(actual,baseline);
+  assert.ok(new TextDecoder('utf-8',{fatal:true}).decode(actual).includes(heading));
+  const second = psCommand('powershell.exe',command);
+  assert.equal(second.status,2,String(second.stderr));
+  assert.deepEqual(fs.readFileSync(output),baseline);
+  t.diagnostic(`PowerShell ${version}: byte-identical UTF-8 SVG; existing file preserved`);
+});
