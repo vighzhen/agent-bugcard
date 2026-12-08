@@ -257,7 +257,11 @@ const Bugcard = (() => {
     }
     // Tolerate one UTF-8 BOM at the file boundary without masking malformed later records.
     const jsonl = text.startsWith('\uFEFF') ? text.slice(1) : text;
-    for (const line of jsonl.split(/\r?\n/)) {
+    for (let start = 0; start < jsonl.length;) {
+      const next = jsonl.indexOf('\n', start);
+      const stop = next === -1 ? jsonl.length : next;
+      const line = jsonl.slice(start, stop > start && jsonl[stop - 1] === '\r' && next !== -1 ? stop - 1 : stop);
+      start = next === -1 ? jsonl.length : next + 1;
       if (!line.trim()) continue;
       let event;
       try { event = JSON.parse(line); }
