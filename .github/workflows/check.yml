@@ -11,6 +11,10 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+      - name: Verify npm package contents
+        run: |
+          npm pack --offline --ignore-scripts --json --pack-destination "$RUNNER_TEMP" > "$RUNNER_TEMP/npm-pack.json"
+          node scripts/check-package.cjs < "$RUNNER_TEMP/npm-pack.json"
       - run: npm run build && git diff --exit-code -- docs
       - name: 校验离线包完整内容
         run: |
@@ -29,6 +33,13 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+      - name: Verify npm package contents on Windows
+        if: matrix.node == 22
+        run: |
+          $receipt = npm pack --offline --ignore-scripts --json --pack-destination "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $receipt | node scripts/check-package.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/setup-python@v5
         if: matrix.node == 22
         with:

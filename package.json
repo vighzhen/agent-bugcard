@@ -4,6 +4,7 @@
   "private": true,
   "description": "Make a content-free tool-call receipt for an agent bug report.",
   "license": "MIT",
+  "files": ["bin/agent-bugcard.cjs", "src/core.cjs", "src/locale.cjs", "README.zh-CN.md", "README.zh-Hant.md", "examples/claude.synthetic.jsonl", "examples/codex.synthetic.jsonl"],
   "bin": { "agent-bugcard": "bin/agent-bugcard.cjs" },
   "engines": { "node": ">=18" },
   "scripts": { "test": "node --test", "build": "node scripts/build.cjs" }
