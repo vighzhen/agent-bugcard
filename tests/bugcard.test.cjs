@@ -324,3 +324,12 @@ test('a blank session marker does not sever a known call or join two named sessi
   ]);
   assert.equal(report.unmatched, 0);
 });
+
+test('JSONL preserves mixed line boundaries and the last unterminated record',()=>{
+  const a=cla('a','Read',{}), b=res('a',false,'ok'), c=cla('last','Read',{});
+  const trace='\uFEFF'+JSON.stringify(a)+'\r\n\r\n'+JSON.stringify(b)+'\n {"broken":\r\n'+JSON.stringify(c);
+  const receipt=parse(trace);
+  assert.equal(receipt.invalid,1);
+  assert.deepEqual(receipt.calls,[{n:1,kind:'Read',state:'Returned'},{n:2,kind:'Read',state:'Unpaired'}]);
+  assert.deepEqual(parse(trace+'\r\n'),receipt);
+});
