@@ -307,3 +307,73 @@ test('plain-text fallback stays selected while editing the same card', async () 
   page.node('codex').onclick();
   assert.match(page.node('md').value, /^\*\*Agent Bugcard/);
 });
+
+test('offline HTML exports failure without a disputed exit code, but keeps an exact code', async () => {
+  const clipboard = [];
+  const page = openBuiltPage({async writeText(value) { clipboard.push(value); }});
+  const traceMarker = 'PRIVATE_SAMPLE_FOR_OFFLINE_TEST';
+  const event = payload => JSON.stringify({type:'response_item',payload});
+  const shell = id => event({type:'function_call',name:'exec_command',call_id:id,arguments:traceMarker});
+  const output = (id, code) => event({
+    type:'function_call_output',call_id:id,
+    output:`Chunk ID: fixture\nWall time: 0.01 seconds\nProcess exited with code ${code}\nOutput:\n${traceMarker}`
+  });
+  await page.select(new Blob([[
+    shell('disputed-id'), output('disputed-id',126), output('disputed-id',127),
+    shell('confirmed-id'), output('confirmed-id',57), output('confirmed-id',57),
+  ].join('\n')]));
+  const codes = page.node('exitCodes');
+  const focus = page.node('focus');
+  assert.equal(codes.checked,false);
+  assert.equal(codes.disabled,false);
+  assert.doesNotMatch(page.node('md').value, /exit (57|126|127)/);
+  for (const [call, code] of [['1',null], ['2',57]]) {
+    focus.value = call;
+    codes.checked = true;
+    focus.onchange();
+    await page.node('copy').onclick();
+    await page.node('copyText').onclick();
+    for (const body of clipboard.slice(-2)) {
+      assert.match(body, new RegExp('Call #'+call+'[^\n]*Error'));
+      assert.doesNotMatch(body,/disputed-id|confirmed-id|PRIVATE_SAMPLE_FOR_OFFLINE_TEST|\b12[67]\b/);
+      if (code) assert.match(body, /Call #2[^\n]*Error \(exit 57\)/);
+      else assert.doesNotMatch(body, /Call #1[^\n]*exit 57/);
+    }
+  }
+  assert.equal(clipboard.length,4);
+});
+
+test('generated offline page does not export provisional exit codes', async () => {
+  const clipboard = [];
+  const page = openBuiltPage({async writeText(value) { clipboard.push(value); }});
+  const command = (id,status,exit_code) => ({type:'item.completed',
+    item:{id,type:'command_execution',command:'PRIVATE-FIXTURE',status,exit_code}});
+  const legacy = (id,status,exit_code) => ({type:'event_msg',payload:{
+    type:'item_completed',item:{id,type:'CommandExecution',command:'PRIVATE-FIXTURE',status,exit_code}
+  }});
+  const input = [
+    legacy('legacy-running','in_progress',127),
+    legacy('legacy-done','failed',42),
+    legacy('legacy-done','in_progress',126),
+    {type:'thread.started',thread_id:'private-thread-id'},
+    command('item_0','in_progress',127),
+    command('item_1','failed',57),
+    command('item_1','in_progress',126),
+  ].map(entry=>JSON.stringify(entry)).join('\n');
+  await page.select(new Blob([input]));
+  const focus = page.node('focus');
+  for (const [call, state] of [
+    ['1','Unpaired'],['2','Error (exit 42)'],['3','Unpaired'],['4','Error (exit 57)'],
+  ]) {
+    focus.value = call;
+    page.node('exitCodes').checked = true;
+    focus.onchange();
+    await page.node('copy').onclick();
+    await page.node('copyText').onclick();
+    for (const body of clipboard.slice(-2)) {
+      assert.ok(body.includes("| "+call+" | Shell | "+state+" |") || body.includes("#"+call+" · Shell · "+state), body);
+      assert.doesNotMatch(body,/\b12[67]\b|PRIVATE-FIXTURE|legacy-running|private-thread-id/);
+    }
+  }
+  assert.equal(clipboard.length,8);
+});

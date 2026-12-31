@@ -2,6 +2,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const path = require('node:path');
 const {TextDecoder} = require('node:util');
 const core = require('../src/core.cjs');
 const languages = require('../src/locale.cjs');
@@ -21,16 +22,31 @@ const ioError = {
 }[lang];
 // 输出设备写入失败时给出可操作提示，不打印原始错误与堆栈。
 process.stdout.on('error',()=>fail(ioError.write));
+const createError = {
+  en: 'Could not create output file. Choose a new filename in an existing writable folder.',
+  'zh-Hans': '无法新建输出文件。请选择已有可写文件夹内的新文件名。',
+  'zh-Hant': '無法新增輸出檔案。請選擇既有可寫資料夾內的新檔名。'
+}[lang];
+const linkError = {
+  en: 'This destination does not support hard links. Use a different folder or omit --output for UTF-8 stdout.',
+  'zh-Hans': '此输出位置不支持硬链接。请选择其他文件夹，或去掉 --output 以输出 UTF-8 文本。',
+  'zh-Hant': '此輸出位置不支援硬連結。請選擇其他資料夾，或省略 --output 以輸出 UTF-8 文字。'
+}[lang];
 const NOT_REGULAR = Symbol('not a regular file');
-const usage = t('cliUsage') + ': node bin/agent-bugcard.cjs [--lang en|zh-Hans|zh-Hant] [--format md|svg|text] [--summary-only] [--hide-categories] [--exit-codes] [--call NUMBER] ([--] FILE | --stdin)';
+const usage = t('cliUsage') + ': node bin/agent-bugcard.cjs [--lang en|zh-Hans|zh-Hant] [--format md|svg|text] [--output PATH] [--summary-only] [--hide-categories] [--exit-codes] [--call NUMBER] ([--] FILE | --stdin)';
 
-let file, format, nearby=true, categories=true, exitCodes=false, call, stdin=false, help=false;
+let file, format, output, nearby=true, categories=true, exitCodes=false, call, stdin=false, help=false;
 for (let i=0; i<args.length; i++) {
   switch (args[i]) {
     case '--help':
     case '-h': help=true; break;
     case '--lang': if (i !== localeIndex) fail(usage); i++; break;
     case '--format': if (format !== undefined) fail(usage); format=args[++i]; if (!['md','svg','text'].includes(format)) fail(usage); break;
+    case '--output':
+      if (output !== undefined) fail(usage);
+      output=args[++i];
+      if (!output || output.startsWith('-')) fail(usage);
+      break;
     case '--stdin': if (stdin) fail(usage); stdin=true; break;
     case '--summary-only': nearby=false; break;
     case '--hide-categories': categories=false; break;
@@ -76,7 +92,51 @@ function renderReceipt(bytes) {
   if (call && !receipt.calls.some(row=>row.n===call && row.state==='Error')) failReceipt('cliCall');
   if (warning) console.error(warning);
   const render={md:core.markdown,svg:core.svg,text:core.plainText}[format ?? 'md'];
-  process.stdout.write(render(receipt,{lang,nearby,categories,exitCodes,call})+'\n');
+  const body=render(receipt,{lang,nearby,categories,exitCodes,call})+'\n';
+  if (output === undefined) {
+    process.stdout.write(body);
+    return;
+  }
+  try {
+    // 不覆盖已有文件；Windows 下不将备用数据流当成独立文件。
+    if (process.platform === 'win32' && output.slice(path.win32.parse(output).root.length).includes(':')) {
+      fail(createError);
+    }
+    writeNewFile(output,body);
+  } catch (error) {
+    if (error === OUTPUT_LINK_UNSUPPORTED) fail(linkError);
+    fail(error === OUTPUT_WRITE_FAILED ? ioError.write : createError);
+  }
+}
+
+const OUTPUT_WRITE_FAILED = Symbol('output write failed');
+const OUTPUT_LINK_UNSUPPORTED = Symbol('output link unavailable');
+function writeNewFile(destination, body) {
+  // Stage on the destination filesystem. Linking a complete file publishes it
+  // at once without replacing an existing name, even with competing writers.
+  const parent=path.dirname(destination);
+  // POSIX resolves each symlink before a following ..; path.join is lexical.
+  const stageParent=process.platform === 'win32' ? parent : fs.realpathSync.native(parent);
+  const staging=fs.mkdtempSync(path.join(stageParent,'.bugcard-'));
+  const candidate=path.join(staging,'receipt');
+  try {
+    try {
+      fs.writeFileSync(candidate,body,{encoding:'utf8',flag:'wx',mode:0o600});
+    } catch {
+      throw OUTPUT_WRITE_FAILED;
+    }
+    try {
+      fs.linkSync(candidate,destination);
+    } catch (error) {
+      if (['ENOTSUP','EOPNOTSUPP','ENOSYS'].includes(error?.code)) throw OUTPUT_LINK_UNSUPPORTED;
+      throw error;
+    }
+  } finally {
+    // Never clean up the requested destination; another writer may own it.
+    // Cleanup failure after publication does not invalidate the complete card.
+    try { fs.unlinkSync(candidate); } catch {}
+    try { fs.rmdirSync(staging); } catch {}
+  }
 }
 
 async function readStdin() {
